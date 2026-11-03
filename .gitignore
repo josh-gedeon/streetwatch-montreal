@@ -1,0 +1,20 @@
+/target/
+/snapshots/
+/downloads/
+*.iml
+.idea/
+.DS_Store
+
+# Maven build output
+target/
+
+# macOS metadata
+.DS_Store
+
+# Local generated snapshots
+snapshots/
+
+# Local editor settings
+.idea/
+.vscode/
+*.iml

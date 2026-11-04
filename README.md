@@ -290,27 +290,22 @@ This design does not promise locking between processes, an archive history, or r
 
 ## Live download — not locally verified
 
-The URLs below are documented source references. Direct downloads were blocked in the original delivery environment with HTTP 403. No successful live download was demonstrated during the recorded local verification.
+Live downloading is not implemented inside the application.
 
-Local import is the supported development path. The original uploaded files supply the schema evidence.
+Direct downloads were blocked in the original delivery environment with
+HTTP 403. No successful live download was demonstrated during the recorded
+local verification.
 
-If your machine can access the resources, this separate shell command downloads into a new temporary directory without touching any saved baseline. It requires `curl` and `mktemp`; it is not part of normal tests:
+Local CSV import is the supported development path. The original uploaded
+files supply the schema evidence.
 
-```sh
-streetwatch_download_dir="$(mktemp -d)" &&
-curl --fail --location --show-error \
-  '[https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/cc41b532-f12d-40fb-9f55-eb58c9a2b12b/download/entraves-travaux-en-cours.csv](https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/cc41b532-f12d-40fb-9f55-eb58c9a2b12b/download/entraves-travaux-en-cours.csv)' \
-  --output "$streetwatch_download_dir/permits.csv" &&
-curl --fail --location --show-error \
-  '[https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/a2bc8014-488c-495d-941b-e7ae1999d1bd/download/impacts-entraves-travaux-en-cours.csv](https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/a2bc8014-488c-495d-941b-e7ae1999d1bd/download/impacts-entraves-travaux-en-cours.csv)' \
-  --output "$streetwatch_download_dir/impacts.csv" &&
-printf 'Downloaded candidate directory: %s\nPair retrieval completed at: %s\n' \
-  "$streetwatch_download_dir" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-```
+To use another observation, obtain the two source CSV files separately,
+then supply their local paths with `--permits` and `--impacts`.
 
-A successful HTTP response does not establish schema validity or that the two downloads are synchronized.
-
-Import the candidate explicitly with `--permits` and `--impacts`. Only supply `--retrieved-at` when its provenance is known. Failed or partial downloads are untrusted candidates, never automatically promoted snapshots.
+A successful download alone does not establish schema validity or prove
+that the two files are synchronized. Only supply `--retrieved-at` when
+the retrieval time is known. Failed or partial downloads must not be
+treated as a validated baseline.
 
 ## File layout and algorithm
 
@@ -363,7 +358,7 @@ Not implemented:
 - Predictions.
 - Notifications.
 
-The manual download recipe above is separate from the application and remains unverified in the recorded local workflow.
+Live downloading remains outside the application and was not verified in the recorded local workflow.
 
 Unverified across future real snapshots:
 

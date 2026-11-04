@@ -1,6 +1,6 @@
 # Milestone 2: conservative local comparison
 
-`--compare FILE.zip` selects an existing StreetWatch baseline. `--permits`, `--impacts` and at least one `--street` are still mandatory. The user chooses which observation is the baseline; the application does not establish chronology from timestamps, URLs or file order.
+`--compare FILE.zip` selects an existing StreetWatch baseline. `--permits` and `--impacts` remain mandatory. Since milestone 3, supply at least one `--street`, a valid `--watchlist FILE`, or both. The user chooses which observation is the baseline; the application does not establish chronology from timestamps, URLs or file order.
 
 The existing candidate importer and its duplicate/rejection policies remain authoritative. Comparison and snapshot saving are allowed only when both the candidate and baseline are valid. A rejected candidate can stop the command before the baseline is read; no comparison or save is then attempted.
 
@@ -17,9 +17,9 @@ The existing candidate importer and its duplicate/rejection policies remain auth
 
 Archive hashes/CRCs detect inconsistent bytes; they are not authentication or proof of City provenance. Metadata URLs, labels and file timestamps supply no comparison identity or ordering. Optional extra metadata properties are ignored. The loader reports archive errors as `INVALID_BASELINE` and prefixes original importer diagnostic sources with `baseline/`, preserving their codes and record references.
 
-`--snapshot` may save the valid candidate to a different path after comparison validation, using the existing verified-candidate/atomic-promotion mechanism. Identical normalized paths and existing filesystem aliases (including symbolic links or hard links) between `--compare` and `--snapshot` are refused with exit 2. The original input-CSV overwrite guard also remains. Baseline-only commands retain their original output and behavior.
+`--snapshot` may save the valid candidate to a different path after comparison validation, using the existing verified-candidate/atomic-promotion mechanism. Identical normalized paths and existing filesystem aliases (including symbolic links or hard links) between `--compare` and `--snapshot` are refused with exit 2. The original input-CSV overwrite guard also remains. Milestone 3 adds the same protection for watchlist files. Baseline-only reports retain their existing information and now also show the effective street searches.
 
-The original local-filesystem/single-writer assumption still applies. No concurrent-path-replacement defense, locking, power-loss guarantee or automatic baseline rotation has been added. Filesystem-specific atomic saving remains unexecuted here. Comparison itself has no persistent writes unless the user explicitly supplies a separate snapshot destination.
+The original local-filesystem/single-writer assumption still applies. No concurrent-path-replacement defense, locking, power-loss guarantee or automatic baseline rotation has been added. The original unexecuted AI-delivery checks and the subsequently successful local macOS milestone-3 build/tests are recorded separately in [verification.md](verification.md). Comparison itself has no persistent writes unless the user explicitly supplies a separate snapshot destination.
 
 ## Permit rules
 
@@ -56,6 +56,8 @@ Unmodeled source columns such as `length`, parking counts and transit-impact cat
 ## Filter scope and counts
 
 The existing `Report.matches` behavior is reused independently on the baseline and candidate: OR between accent/case-insensitive street-name substrings and optional normalized exact borough matching. Cross-street endpoints are not searched. Relevant permits are the union of IDs associated with filtered impacts on either side; permits without matching impacts are outside a street-filtered report.
+
+Milestone 3 changes only how the street search list can be supplied. A watchlist is completely loaded and validated before CSV import, then its terms are appended to any explicit `--street` values. The same effective list is passed to both sides and shown in the report. An invalid watchlist exits with code 2 before comparison or saving. See the [README](../README.md) for the file format and demonstration; impact identity and `CHANGED=0` semantics are unchanged.
 
 Identity/existence is checked in the **complete** valid inputs before relevant entries are reported. This conservative interpretation prevents filter boundaries from creating false additions/removals. For example, the same permit moving from Ville-Marie to Verdun is still `CHANGED` under a Ville-Marie filter. An otherwise identical impact remains `UNCHANGED`, with `baseline=true`, `candidate=false` filter visibility. A new impact outside the filter is omitted even when its permit has another relevant impact.
 

@@ -1,0 +1,5 @@
+# SYNTHETIC DEMO: these names occur in the supplied comparison fixtures.
+# Edit the street searches below. This file does not start monitoring.
+
+Sainte-Catherine
+rue de l'Église

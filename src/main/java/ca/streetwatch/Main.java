@@ -42,6 +42,9 @@ public final class Main {
                 if (options.compare().isPresent() && samePath(destination, options.compare().get())) {
                     throw new IllegalArgumentException("--snapshot and --compare must not use the same path or file; the baseline is read-only.");
                 }
+                if (options.watchlist().isPresent() && samePath(destination, options.watchlist().get())) {
+                    throw new IllegalArgumentException("--snapshot must not overwrite the watchlist, including a file alias.");
+                }
             }
         } catch (IllegalArgumentException | DateTimeParseException | IOException ex) {
             err.println("Invalid command: " + ex.getMessage());
@@ -98,13 +101,14 @@ public final class Main {
     }
 
     private record Options(Path permits, Path impacts, List<String> streets, Optional<String> borough,
-                           Optional<Path> snapshot, Optional<Path> compare, Optional<Instant> retrievedAt, String label) { }
+                           Optional<Path> watchlist, Optional<Path> snapshot, Optional<Path> compare,
+                           Optional<Instant> retrievedAt, String label) { }
 
-    private static Options parse(String[] args) {
+    private static Options parse(String[] args) throws IOException {
         Map<String, String> options = new HashMap<>();
         List<String> streets = new ArrayList<>();
         Set<String> allowed = Set.of("--permits", "--impacts", "--street", "--borough",
-                "--snapshot", "--compare", "--retrieved-at", "--label");
+                "--watchlist", "--snapshot", "--compare", "--retrieved-at", "--label");
         for (int i = 0; i < args.length; i += 2) {
             String name = args[i];
             if (!allowed.contains(name)) {
@@ -119,8 +123,15 @@ public final class Main {
                 throw new IllegalArgumentException("Duplicate option: " + name);
             }
         }
-        if (!options.containsKey("--permits") || !options.containsKey("--impacts") || streets.isEmpty()) {
-            throw new IllegalArgumentException("--permits, --impacts and at least one --street are required.");
+        if (!options.containsKey("--permits") || !options.containsKey("--impacts")
+                || (streets.isEmpty() && !options.containsKey("--watchlist"))) {
+            throw new IllegalArgumentException("--permits, --impacts and at least one --street or --watchlist are required.");
+        }
+        Optional<Path> watchlist = Optional.ofNullable(options.get("--watchlist")).map(Path::of);
+        if (watchlist.isPresent()) {
+            // Validate the whole file before any CSV import or snapshot write.
+            // CLI terms stay in argument order; watchlist terms follow in file order.
+            streets.addAll(new WatchlistReader().read(watchlist.get()));
         }
         // Validate normalized filters before a possible snapshot write.
         if (streets.stream().map(Report::normalize).anyMatch(String::isBlank)
@@ -132,7 +143,7 @@ public final class Main {
                 .map(s -> OffsetDateTime.parse(s).toInstant());
         return new Options(Path.of(options.get("--permits")), Path.of(options.get("--impacts")),
                 List.copyOf(streets), Optional.ofNullable(options.get("--borough")),
-                Optional.ofNullable(options.get("--snapshot")).map(Path::of),
+                watchlist, Optional.ofNullable(options.get("--snapshot")).map(Path::of),
                 Optional.ofNullable(options.get("--compare")).map(Path::of), retrieved,
                 options.getOrDefault("--label", "local files; origin not independently verified"));
     }
@@ -143,14 +154,18 @@ public final class Main {
     }
 
     private static void usage(PrintWriter out) {
-        out.println("Usage: java -jar target/streetwatch.jar --permits FILE --impacts FILE --street TEXT");
-        out.println("       [--street TEXT ...] [--borough NAME] [--snapshot FILE.zip]");
+        out.println("Usage: java -jar target/streetwatch.jar --permits FILE --impacts FILE");
+        out.println("       (--street TEXT and/or --watchlist FILE) [--street TEXT ...]");
+        out.println("       [--borough NAME] [--snapshot FILE.zip]");
         out.println("       [--compare FILE.zip] (read-only StreetWatch baseline; must differ from --snapshot)");
         out.println("       [--retrieved-at OFFSET_DATE_TIME] [--label TEXT]");
-        out.println("Street: case/accent-insensitive substring of affected street name; repeated values use OR.");
+        out.println("Street: case/accent-insensitive substring of affected street name; all effective terms use OR.");
+        out.println("Watchlist: one UTF-8 street search per line; at most 64 KiB; one --watchlist per command.");
+        out.println("Blank lines and lines starting with # after whitespace are ignored; inline # is literal.");
+        out.println("The watchlist is read only when this command runs; it does not start background monitoring.");
         out.println("Borough: case/accent-insensitive exact name. Input IDs are never normalized.");
         out.println("No network requests. Retrieval time is unknown unless explicitly supplied.");
-        out.println("Exit codes: 0 success (including differences); 2 command error; 3 rejected import/invalid baseline; 4 snapshot save failure.");
+        out.println("Exit codes: 0 success (including differences); 2 command/watchlist error; 3 rejected import/invalid baseline; 4 snapshot save failure.");
         out.flush();
     }
 }

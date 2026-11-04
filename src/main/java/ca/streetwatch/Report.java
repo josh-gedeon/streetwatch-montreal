@@ -39,6 +39,7 @@ public final class Report {
     public static void write(ImportResult result, List<String> streets, Optional<String> borough, PrintWriter out) {
         List<ImportResult.JoinedImpact> matches = matches(result, streets, borough);
         out.println("StreetWatch Montréal - announced roadwork");
+        out.println("Street filters (OR): " + streets.stream().map(Report::quote).toList());
         out.println("Baseline only: historical changes are not evaluated.");
         out.printf("Permits: %d | impact rows: %d | matching impacts: %d%n",
                 result.permits().size(), result.impacts().size(), matches.size());
@@ -80,5 +81,25 @@ public final class Report {
     static String display(String value) {
         String clean = value.replaceAll("[\\p{Cntrl}]", " ").strip();
         return clean.isBlank() ? "not supplied" : clean;
+    }
+
+    // Shared with comparison output so effective terms and raw values stay clearly quoted.
+    static String quote(String value) {
+        StringBuilder text = new StringBuilder("\"");
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> text.append("\\\\");
+                case '"' -> text.append("\\\"");
+                case '\n' -> text.append("\\n");
+                case '\r' -> text.append("\\r");
+                case '\t' -> text.append("\\t");
+                default -> {
+                    if (Character.isISOControl(c)) text.append(String.format("\\u%04x", (int) c));
+                    else text.append(c);
+                }
+            }
+        }
+        return text.append('"').toString();
     }
 }

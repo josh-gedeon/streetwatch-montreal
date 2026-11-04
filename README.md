@@ -1,12 +1,28 @@
-# StreetWatch Montréal — milestone 2
+# StreetWatch Montréal — milestone 3
 
-A Java command-line application for importing Montréal's announced roadwork CSV pair, validating it, joining street impacts to permits, and reporting streets of interest. Milestone 2 adds an explicit, local comparison against a saved baseline ZIP.
+A Java command-line application for importing Montréal's announced roadwork CSV pair, validating it, joining street impacts to permits, and reporting streets of interest. Milestone 2 added an explicit, local comparison against a saved baseline ZIP. Milestone 3 adds reusable street searches in a local UTF-8 watchlist file.
 
 It compares supplied observations. It does not automatically track live changes or establish what happened on the street.
 
 ## Verification status
 
-### Local verification — 2026-11-04
+### Milestone 3 local macOS verification — 2026-11-04
+
+**BUILD SUCCESS: `mvn -B clean verify` completed in both the separate milestone-3 review folder and the original Git repository after integration.** The local Maven output recorded **132 tests, 0 failures, 0 errors, 0 skipped**: 91 retained milestone-2 tests and 41 new watchlist tests (20 in `WatchlistReaderTest` and 21 in `WatchlistCliTest`). The executable JAR was packaged successfully. Maven Shade reported overlapping resource/manifest warnings, not failed tests.
+
+The following **three synthetic CLI demonstrations were executed in the separate milestone-3 review folder**, using `target/streetwatch.jar`:
+
+1. Watchlist-only baseline creation reported 3 permits, 5 impact rows and **4 matching impacts**, and reported the validated baseline saved at `snapshots/milestone-3-demo/baseline.zip`.
+2. Watchlist-only comparison reported permits **NEW=0, REMOVED=0, CHANGED=1, UNCHANGED=1** and impacts **NEW=1, REMOVED=1, CHANGED=0, UNCHANGED=3**. The command did not request a candidate snapshot.
+3. Comparison using the watchlist plus `--street "Nouvelle"` reported permits **NEW=1, REMOVED=0, CHANGED=1, UNCHANGED=1** and impacts **NEW=2, REMOVED=1, CHANGED=0, UNCHANGED=3**. The CLI reported that it saved the candidate separately without modifying the comparison baseline.
+
+The CLI output is evidence of those executions. The baseline ZIP's before-and-after bytes were **not independently compared during the manual demonstrations**. Preservation and alias scenarios have automated tests, but not every filesystem or race condition is verified. These synthetic inputs are not real historical Montréal changes.
+
+### Milestone 3 original AI delivery environment
+
+**Java compilation, Maven, JUnit and packaged CLI execution were NOT RUN in the original Milestone-3 delivery environment**, where Maven and `javac` were unavailable. Its Python fixture and ZIP checks were not Java verification. No installation was retried and no dependency was added. The successful local macOS checks above happened after delivery. See [verification.md](docs/verification.md) for the separated records.
+
+### Historical milestone 2 local verification — 2026-11-04
 
 Milestone 2 was built and tested locally on macOS:
 
@@ -82,14 +98,15 @@ java -jar target/streetwatch.jar --help
 | Option | Meaning |
 | --- | --- |
 | `--permits FILE`, `--impacts FILE` | Required local UTF-8 CSV files. Maximum 20 MiB per file. |
-| `--street TEXT` | Required; substring of the affected street's `name`, ignoring case/accents. Repeat for OR matching. Intersection names are not searched. |
+| `--street TEXT` | Substring of the affected street's `name`, ignoring case/accents. Repeat for OR matching. Supply `--street`, `--watchlist`, or both. Intersection names are not searched. |
+| `--watchlist FILE` | One UTF-8 text file, at most 64 KiB, with one street search per line. Read and validate it before importing CSVs. Its searches combine with every `--street` using OR. |
 | `--borough NAME` | Optional exact borough name after case/accent, whitespace and dash normalization. No borough aliases are inferred. |
 | `--snapshot FILE.zip` | Optional complete baseline save after validation. |
 | `--compare FILE.zip` | Optional read-only StreetWatch baseline-v1 archive; load/validate it and compare the candidate. Must differ from the snapshot destination, including existing file aliases. |
 | `--retrieved-at DATE_TIME` | Optional known retrieval time with offset, e.g. `2026-11-02T14:30:00Z`. User-supplied, never inferred from file modification time or `load_date`. |
 | `--label TEXT` | Describe input provenance; use a clearly synthetic label for fixtures. |
 
-No watchlist configuration is persisted in this milestone: repeat `--street` arguments when running the command.
+Street searches can persist in the text file you supply with `--watchlist`. The application reads it only when a command runs and never edits it. It starts no background monitoring. `--permits` and `--impacts` remain required, and commands using only `--street` still work.
 
 Street filtering tolerates accents, case, extra whitespace and common dash variants. It does not equate arbitrary abbreviations, apostrophe variants or nicknames. Matching does not modify source identifiers.
 
@@ -100,11 +117,88 @@ Exit codes:
 | Code | Meaning |
 | --- | --- |
 | `0` | Success, including changes found or zero matches. |
-| `2` | Invalid command. |
+| `2` | Invalid command or watchlist argument, read or content error. |
 | `3` | Rejected candidate or invalid, missing or incompatible baseline. |
 | `4` | Snapshot save failure. |
 
 Diagnostics go to stderr and the report goes to stdout. CSV record numbers count data records, excluding the header; quoted embedded newlines do not increment the record count. Record zero means a file/header problem.
+
+## Watchlists: format and behavior
+
+An example is provided in `examples/watchlist.txt`:
+
+```text
+# SYNTHETIC DEMO: searches from the supplied comparison fixtures
+Sainte-Catherine
+rue de l'Église
+```
+
+- Use one literal street search per line. Empty/whitespace-only lines and lines whose first non-whitespace character is `#` are ignored.
+- Surrounding whitespace, including Unicode spaces, is removed. Spelling, interior spaces/tabs and duplicate terms are preserved. An inline `#` stays part of the search: `Sainte-Catherine # east` searches that entire text.
+- LF, CRLF and CR line endings are accepted, with or without a final newline. One leading UTF-8 BOM is accepted as an encoding signature.
+- The whole file, including comments, newlines and any BOM, must be at most **65,536 bytes (64 KiB)** and valid UTF-8. It must supply at least one term whose existing `Report.normalize` result is not blank. For example, a term consisting only of a combining accent is rejected. After trimming, embedded control characters are rejected except tabs used as spacing.
+- Every malformed/unsearchable term rejects the entire file, even when other terms or explicit `--street` arguments are valid. Errors identify the file and, for bad terms, the one-based physical line. No CSV import or snapshot save follows a watchlist error.
+- Only one `--watchlist` is accepted. Effective terms are explicit `--street` arguments in their CLI order, followed by watchlist terms in file order. All use **OR**. Both ordinary and comparison reports display the effective list.
+- Keep only street searches in this file. Boroughs remain a single optional `--borough` argument; paths and other options stay on the command line. There is no credentials/configuration/command syntax: non-comment lines are literal search text and are never executed.
+
+Snapshot output must not point to the watchlist, its normalized path, or an existing symbolic/hard-link alias. Existing CSV-input and comparison-baseline overwrite protections remain. Watchlists are not embedded in baseline ZIPs, and the ZIP format, duplicate policies and comparison identity rules are unchanged. The existing local-filesystem/single-writer assumptions still apply.
+
+## Beginner watchlist demonstration — synthetic only
+
+Build with `mvn -B clean verify` first. Run the commands below from the project directory. They read the supplied invented fixtures and write demonstration snapshots only under `snapshots/milestone-3-demo/`. None of the inputs or test fixtures is a snapshot destination. These three commands **were executed successfully on macOS on 2026-11-04 in the separate milestone-3 review folder**. The commands remain reproducible examples; the snapshots they create are synthetic.
+
+Create a baseline using the watchlist:
+
+```sh
+java -jar target/streetwatch.jar \
+  --permits src/test/resources/synthetic/comparison-baseline-permits.csv \
+  --impacts src/test/resources/synthetic/comparison-baseline-impacts.csv \
+  --watchlist examples/watchlist.txt \
+  --label "SYNTHETIC WATCHLIST BASELINE" \
+  --snapshot snapshots/milestone-3-demo/baseline.zip
+```
+
+Compare the candidate with that saved baseline, without saving anything:
+
+```sh
+java -jar target/streetwatch.jar \
+  --permits src/test/resources/synthetic/comparison-candidate-permits.csv \
+  --impacts src/test/resources/synthetic/comparison-candidate-impacts.csv \
+  --watchlist examples/watchlist.txt \
+  --label "SYNTHETIC WATCHLIST CANDIDATE" \
+  --compare snapshots/milestone-3-demo/baseline.zip
+```
+
+Add one explicit street to the watchlist searches and save the candidate separately:
+
+```sh
+java -jar target/streetwatch.jar \
+  --permits src/test/resources/synthetic/comparison-candidate-permits.csv \
+  --impacts src/test/resources/synthetic/comparison-candidate-impacts.csv \
+  --watchlist examples/watchlist.txt --street "Nouvelle" \
+  --label "SYNTHETIC COMBINED SEARCHES" \
+  --compare snapshots/milestone-3-demo/baseline.zip \
+  --snapshot snapshots/milestone-3-demo/candidate.zip
+```
+
+Results **observed in the local macOS CLI output** on 2026-11-04:
+
+| Command | Observed result |
+| --- | --- |
+| Create baseline with watchlist | 3 permits / 5 total impact rows imported, **4 matching impacts**. The complete validated pair is saved. |
+| Compare with watchlist | Permits: NEW=0, REMOVED=0, CHANGED=1, UNCHANGED=1. Impacts: NEW=1, REMOVED=1, CHANGED=0, UNCHANGED=3. |
+| Compare with watchlist plus `--street "Nouvelle"` | Permits: NEW=1, REMOVED=0, CHANGED=1, UNCHANGED=1. Impacts: NEW=2, REMOVED=1, CHANGED=0, UNCHANGED=3. |
+
+To edit the watchlist, open `examples/watchlist.txt` in a text editor, change or add street searches, and save as UTF-8 plain text. On macOS you can run `open -e examples/watchlist.txt` to open it in TextEdit. Keep it in plain-text format and save with Command-S. Run a command again to use your edits. Do not put borough settings, paths, passwords or commands into this street-search file.
+
+The path through the code is simple:
+
+1. `WatchlistReader` reads the text file, validates it and returns a Java `List<String>` containing `Sainte-Catherine` and `rue de l'Église`.
+2. `Main` combines that list with any `--street` terms. With `--street "Nouvelle"`, the effective list is `Nouvelle`, `Sainte-Catherine`, `rue de l'Église`.
+3. The existing `Report.matches` normalizes searches and checks affected street names. A row matches if **any** term matches, subject to the optional borough filter.
+4. The ordinary report displays matching rows, or the existing comparator applies those same filters to the two valid observations. It still reports dataset differences, not real-world roadwork events.
+
+The two demonstration streets were checked against the actual synthetic CSVs. `rue Disparue` is outside this watchlist, so the filtered comparison does not report its removal. `Nouvelle` adds the candidate's `rue Nouvelle` observation when supplied explicitly.
 
 ## Compare two local observations
 
@@ -121,7 +215,7 @@ java -jar target/streetwatch.jar \
   --snapshot snapshots/comparison-baseline.zip
 ```
 
-This command was executed successfully during local verification. It reported:
+This command was executed successfully during historical milestone-2 local verification. It reported:
 
 ```text
 Validated baseline snapshot saved. Historical changes were not evaluated.
@@ -141,7 +235,7 @@ java -jar target/streetwatch.jar \
   --compare snapshots/comparison-baseline.zip
 ```
 
-This command was also executed successfully during local verification. Its output matched the counts specified by the tests:
+This command was also executed successfully during historical milestone-2 local verification. Its output matched the counts specified by the tests:
 
 ```text
 Matching permits: NEW=1 | REMOVED=1 | CHANGED=1 | UNCHANGED=1
@@ -284,7 +378,7 @@ Validation failure never reaches the save operation. Atomic-move failure has no 
 
 Use a local filesystem and one writer at a time.
 
-Baseline creation succeeded in the recorded macOS demonstration, and the automated suite passed. These checks do not exhaustively verify filesystem-specific behavior, power-loss durability or concurrent access.
+Milestone-2 and milestone-3 baseline creation succeeded in their respective recorded macOS demonstrations. The integrated milestone-3 project also passed all 132 automated tests. These checks do not exhaustively verify filesystem-specific behavior, power-loss durability or concurrent access. The manual milestone-3 comparison-and-save demonstration did not independently compare the baseline ZIP bytes before and after execution.
 
 This design does not promise locking between processes, an archive history, or recovery from a concurrently modified destination. A leftover temporary file after a cleanup error is never considered the baseline.
 
@@ -315,13 +409,15 @@ treated as a validated baseline.
 | `Permit.java`, `StreetImpact.java` | Source models; no invented stable impact identity. |
 | `CsvImporter.java`, `Diagnostic.java`, `ImportResult.java` | UTF-8/CSV validation, diagnostics, duplicate policy, immutable candidate and join. |
 | `Report.java`, `Main.java` | Filtering, formatting, arguments and exit codes. |
+| `WatchlistReader.java` | Bounded, strict UTF-8 watchlist loading with file/line errors; returns street search terms. |
 | `SnapshotStore.java` | Complete-candidate ZIP verification and atomic promotion. |
 | `SnapshotLoader.java` | Read-only archive/metadata validation and reuse of the CSV importer. |
 | `Comparison.java`, `ComparisonReport.java` | Exact permit/observation comparison, filtered counts and source references. |
-| `src/test/java/ca/streetwatch/` | Import, CLI, comparison, archive-loading and preservation tests. |
+| `src/test/java/ca/streetwatch/` | Existing import/comparison/archive tests plus watchlist reader and CLI tests. |
+| `examples/watchlist.txt` | Editable UTF-8 street searches used by the synthetic demonstration. |
 | `src/test/resources/synthetic/` | 22 labelled CSV fixtures and two synthetic ZIP fixtures; includes deliberately invalid inputs. |
 | `data/observed-2026-11-02/` | Original user-provided pair plus provenance note; not read by JUnit. |
-| `docs/` | Data contract, comparison rules, machine-readable observed profile and original verification record. |
+| `docs/` | Data contract, comparison rules, observed profile and verification records separated by milestone. |
 
 Application Java files are under `src/main/java/ca/streetwatch/`.
 
@@ -342,6 +438,7 @@ Implemented:
 - Local CSV import and validation.
 - Joining street impacts to permits.
 - Street and optional borough filtering.
+- Persistent local watchlist files, read only when a command runs.
 - Optional baseline saving.
 - Explicit baseline ZIP loading.
 - Filtered comparison and source-field differences.
@@ -351,7 +448,6 @@ Not implemented:
 - Automatic or live tracking.
 - Downloads inside the application.
 - Scheduling.
-- Persistent watchlists.
 - Browser interface.
 - Database.
 - Maps.

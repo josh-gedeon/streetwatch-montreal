@@ -60,23 +60,7 @@ public final class ComparisonReport {
                 label, counts.added(), counts.removed(), counts.changed(), counts.unchanged());
     }
 
-    // Quotes and escapes preserve visible whitespace differences without terminal control codes.
     private static String quote(String value) {
-        StringBuilder text = new StringBuilder("\"");
-        for (int i = 0; i < value.length(); i++) {
-            char c = value.charAt(i);
-            switch (c) {
-                case '\\' -> text.append("\\\\");
-                case '"' -> text.append("\\\"");
-                case '\n' -> text.append("\\n");
-                case '\r' -> text.append("\\r");
-                case '\t' -> text.append("\\t");
-                default -> {
-                    if (Character.isISOControl(c)) text.append(String.format("\\u%04x", (int) c));
-                    else text.append(c);
-                }
-            }
-        }
-        return text.append('"').toString();
+        return Report.quote(value);
     }
 }

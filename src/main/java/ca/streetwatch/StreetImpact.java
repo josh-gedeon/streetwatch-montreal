@@ -5,4 +5,8 @@ public record StreetImpact(String permitId, String sourceStreetId, String street
                            String fromStreet, String toStreet, String roadImpact,
                            String sidewalkImpact, String bikePathImpact,
                            long sourceRecord) {
+    /** Exact cell values for matching equal observations, never a unique impact ID. */
+    public record ObservationKey(String permitId, String sourceStreetId, String streetName,
+                                 String fromStreet, String toStreet, String roadImpact,
+                                 String sidewalkImpact, String bikePathImpact) { }
 }

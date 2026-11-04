@@ -1,4 +1,4 @@
-# Verification record — 2026-11-02
+# Verification record — milestone 2, 2026-11-03
 
 ## Java execution status
 
@@ -9,14 +9,26 @@
 | Maven (`mvn`) | Unavailable. |
 | Production/test compilation | **NOT RUN**. |
 | Maven build / executable JAR packaging | **NOT RUN**. No prebuilt JAR is supplied. |
-| JUnit | **NOT RUN**. 32 test methods are present, including parameterized cases. There is no passing test count or Surefire report. |
+| JUnit | **NOT RUN**. 63 test methods are present across six suites, including parameterized cases. There is no passing test count or Surefire report. |
 | Java CLI walkthrough | **NOT RUN**. README output is explicitly expected output, not an execution transcript. |
 | Java snapshot atomic replacement | **NOT RUN**. Failure-preservation behavior is specified by tests and implementation, not proven by an executed Java test here. |
+| Java baseline loading / comparison / overwrite protection | **NOT RUN**. Added tests specify the expected behavior; they have not executed here. |
 | Live City CSV download | **UNVERIFIED**; direct access was blocked with HTTP 403 in this environment. Local originals supplied by the user were used instead. |
 
-One bounded package-installation attempt failed with environment permission errors (`setgroups: Operation not permitted`, `seteuid: Invalid argument` and an apt transport failure). No repeated installation attempts were made. A subsequent executable-path check still found neither Maven nor `javac`. Java dependency resolution and plugin compatibility therefore also remain unexecuted checks.
+During milestone 1 on 2026-11-02, one bounded package-installation attempt failed with environment permission errors (`setgroups: Operation not permitted`, `seteuid: Invalid argument` and an apt transport failure). The milestone-2 executable-path check still found neither Maven nor `javac`; no installations were retried. Java dependency resolution and plugin compatibility therefore also remain unexecuted checks.
 
-## Checks actually executed
+## Milestone-2 checks actually executed
+
+- Retrieved the current saved milestone-1 archive and compared all 40 files against the working project before editing: identical.
+- Python CSV inspection confirmed the four new comparison files retain the verified complete headers, each side has three permits/five impacts, and every impact joins to a permit.
+- Independent Python content assertions confirmed the intended synthetic differences: one new, one removed, one changed and one unchanged permit; all six specified fields differ on `permit-A`. Exact eight-field observation counts are two new, two removed and three equal observations.
+- Python ZIP inspection checked both frozen synthetic archives' CRCs, entries and CSV SHA-256 metadata. One has the supported v1 format; the other deliberately uses incompatible v999. These ZIPs were authored with Python and are explicitly not claims of Java save execution.
+- Compared the edited tree against the saved milestone-1 archive: original City CSVs, all 18 existing CSV fixtures, and the three original test suites remained byte-identical. The original validation/report models and parser changes were reviewed manually.
+- Parsed the updated POM as XML, decoded Java sources as UTF-8, and checked that local Markdown file links resolve.
+
+These checks inspect fixture content and project files. They do not run the Java comparator or establish that its tests pass. No Java compiler or test results are available. The new suites are `SnapshotLoaderTest`, `ComparisonTest` and `ComparisonCliTest`; the symbolic-link case may be skipped when the local host cannot create symlinks.
+
+## Earlier milestone-1 checks actually executed (2026-11-02)
 
 Python standard-library inspection completed successfully for:
 

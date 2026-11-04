@@ -46,6 +46,20 @@ public final class CsvImporter {
         return parse(permitsBytes, impactsBytes, diagnostics);
     }
 
+    // Baseline archives use the same parser and validation, without extracting files to disk.
+    ImportResult read(byte[] permitsBytes, byte[] impactsBytes) {
+        List<Diagnostic> diagnostics = new ArrayList<>();
+        if (permitsBytes.length > MAX_CSV_BYTES) {
+            error(diagnostics, "permits", 0, "FILE_TOO_LARGE", "Maximum supported size is 20 MiB.");
+            permitsBytes = null;
+        }
+        if (impactsBytes.length > MAX_CSV_BYTES) {
+            error(diagnostics, "impacts", 0, "FILE_TOO_LARGE", "Maximum supported size is 20 MiB.");
+            impactsBytes = null;
+        }
+        return parse(permitsBytes, impactsBytes, diagnostics);
+    }
+
     private byte[] readBytes(Path path, String source, List<Diagnostic> diagnostics) {
         try (InputStream input = Files.newInputStream(path)) {
             byte[] bytes = input.readNBytes(MAX_CSV_BYTES + 1);
@@ -66,6 +80,7 @@ public final class CsvImporter {
         Map<String, List<String>> permitRows = new HashMap<>();
         Map<String, String> numbersToIds = new HashMap<>();
         Set<List<String>> impactRows = new HashSet<>();
+        Map<Long, StreetImpact.ObservationKey> impactKeys = new HashMap<>();
 
         readRows(permitsBytes, "permits", PERMIT_HEADERS, diagnostics, record -> {
             List<String> cells = cells(record);
@@ -120,6 +135,11 @@ public final class CsvImporter {
                     optional(record, "fromname"), optional(record, "toname"),
                     optional(record, "streetimpacttype"), optional(record, "sidewalk_blockedtype"),
                     optional(record, "bikepath_blockedtype"), record.getRecordNumber()));
+            // Keep exact identity cells separately so milestone-1 display models stay unchanged.
+            impactKeys.put(record.getRecordNumber(), new StreetImpact.ObservationKey(
+                    permitId, streetId, name, rawOptional(record, "fromname"), rawOptional(record, "toname"),
+                    rawOptional(record, "streetimpacttype"), rawOptional(record, "sidewalk_blockedtype"),
+                    rawOptional(record, "bikepath_blockedtype")));
         });
 
         List<ImportResult.JoinedImpact> joined = new ArrayList<>();
@@ -134,7 +154,7 @@ public final class CsvImporter {
         }
         return new ImportResult(permits, impacts, joined, diagnostics,
                 permitsBytes == null ? new byte[0] : permitsBytes,
-                impactsBytes == null ? new byte[0] : impactsBytes);
+                impactsBytes == null ? new byte[0] : impactsBytes, impactKeys);
     }
 
     private interface RowConsumer { void accept(CSVRecord record); }
@@ -206,7 +226,11 @@ public final class CsvImporter {
     }
 
     private static String optional(CSVRecord record, String field) {
-        return record.isMapped(field) ? record.get(field).strip() : "";
+        return rawOptional(record, field).strip();
+    }
+
+    private static String rawOptional(CSVRecord record, String field) {
+        return record.isMapped(field) ? record.get(field) : "";
     }
 
     private static Instant requiredDate(CSVRecord record, String field, List<Diagnostic> diagnostics) {

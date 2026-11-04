@@ -19,6 +19,7 @@ import java.util.zip.ZipOutputStream;
 
 /** One complete baseline ZIP, committed by an atomic same-directory replacement. */
 public final class SnapshotStore {
+    static final String FORMAT = "streetwatch-baseline-v1";
     public static final String DATASET_URL = "https://donnees.montreal.ca/dataset/info-travaux";
     public static final String LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
     public static final String PERMITS_URL = "https://donnees.montreal.ca/dataset/667342f7-f667-4c3c-9837-65e81312cd8d/resource/cc41b532-f12d-40fb-9f55-eb58c9a2b12b/download/entraves-travaux-en-cours.csv";
@@ -49,7 +50,7 @@ public final class SnapshotStore {
         byte[] permits = result.permitsCsv();
         byte[] impacts = result.impactsCsv();
         Properties metadata = new Properties();
-        metadata.setProperty("format", "streetwatch-baseline-v1");
+        metadata.setProperty("format", FORMAT);
         metadata.setProperty("input_label", label);
         metadata.setProperty("input_origin", "local-files");
         metadata.setProperty("imported_at", importedAt.toString());
@@ -123,7 +124,7 @@ public final class SnapshotStore {
         }
     }
 
-    private static String sha256(byte[] bytes) {
+    static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException impossible) {

@@ -158,3 +158,7 @@ There are 19 distinct borough names. Their literal spellings are listed in the J
 7. Whether source rows are complete and accurately reflect announced/actual work. This project does not independently verify on-street conditions.
 
 No identifier stability, historical change or live-download success is claimed.
+
+## Milestone 2 supplement
+
+The observed schema, validation, duplicate policy and provenance above remain unchanged. Explicit comparison of two supplied valid inputs is now implemented; its limited meaning and identity rules are documented in [comparison.md](comparison.md). Raw values for the eight specified impact comparison fields are retained separately so comparison does not inherit display trimming. The original display models and local-file report behavior are preserved. No additional real City snapshot or longitudinal identity evidence has been obtained.

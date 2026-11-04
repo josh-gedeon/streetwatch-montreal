@@ -39,6 +39,9 @@ public final class Main {
                 if (samePath(destination, options.permits()) || samePath(destination, options.impacts())) {
                     throw new IllegalArgumentException("--snapshot must not overwrite either input CSV.");
                 }
+                if (options.compare().isPresent() && samePath(destination, options.compare().get())) {
+                    throw new IllegalArgumentException("--snapshot and --compare must not use the same path or file; the baseline is read-only.");
+                }
             }
         } catch (IllegalArgumentException | DateTimeParseException | IOException ex) {
             err.println("Invalid command: " + ex.getMessage());
@@ -55,6 +58,20 @@ public final class Main {
             return 3;
         }
 
+        Comparison.Result comparison = null;
+        if (options.compare().isPresent()) {
+            SnapshotLoader.Result baseline = new SnapshotLoader().load(options.compare().get());
+            baseline.diagnostics().forEach(err::println);
+            err.flush();
+            if (!baseline.valid()) {
+                err.println("Baseline rejected; no comparison or snapshot was written. Existing saved data is unchanged.");
+                err.flush();
+                return 3;
+            }
+            comparison = new Comparison().compare(baseline.data().orElseThrow(), result,
+                    options.streets(), options.borough());
+        }
+
         Instant importedAt = clock.instant();
         if (options.snapshot().isPresent()) {
             try {
@@ -65,23 +82,29 @@ public final class Main {
                 err.flush();
                 return 4;
             }
-            out.println("Validated baseline snapshot saved. Historical changes were not evaluated.");
+            out.println(comparison == null
+                    ? "Validated baseline snapshot saved. Historical changes were not evaluated."
+                    : "Validated candidate snapshot saved separately; comparison baseline was not modified.");
         }
         out.println("Input label: " + Report.display(options.label()));
         out.println("Imported at: " + importedAt);
         out.println("Retrieved at: " + options.retrievedAt().map(t -> t + " (user-supplied)").orElse("unknown"));
-        Report.write(result, options.streets(), options.borough(), out);
+        if (comparison == null) {
+            Report.write(result, options.streets(), options.borough(), out);
+        } else {
+            ComparisonReport.write(comparison, options.compare().orElseThrow(), options.streets(), options.borough(), out);
+        }
         return 0;
     }
 
     private record Options(Path permits, Path impacts, List<String> streets, Optional<String> borough,
-                           Optional<Path> snapshot, Optional<Instant> retrievedAt, String label) { }
+                           Optional<Path> snapshot, Optional<Path> compare, Optional<Instant> retrievedAt, String label) { }
 
     private static Options parse(String[] args) {
         Map<String, String> options = new HashMap<>();
         List<String> streets = new ArrayList<>();
         Set<String> allowed = Set.of("--permits", "--impacts", "--street", "--borough",
-                "--snapshot", "--retrieved-at", "--label");
+                "--snapshot", "--compare", "--retrieved-at", "--label");
         for (int i = 0; i < args.length; i += 2) {
             String name = args[i];
             if (!allowed.contains(name)) {
@@ -109,7 +132,8 @@ public final class Main {
                 .map(s -> OffsetDateTime.parse(s).toInstant());
         return new Options(Path.of(options.get("--permits")), Path.of(options.get("--impacts")),
                 List.copyOf(streets), Optional.ofNullable(options.get("--borough")),
-                Optional.ofNullable(options.get("--snapshot")).map(Path::of), retrieved,
+                Optional.ofNullable(options.get("--snapshot")).map(Path::of),
+                Optional.ofNullable(options.get("--compare")).map(Path::of), retrieved,
                 options.getOrDefault("--label", "local files; origin not independently verified"));
     }
 
@@ -121,11 +145,12 @@ public final class Main {
     private static void usage(PrintWriter out) {
         out.println("Usage: java -jar target/streetwatch.jar --permits FILE --impacts FILE --street TEXT");
         out.println("       [--street TEXT ...] [--borough NAME] [--snapshot FILE.zip]");
+        out.println("       [--compare FILE.zip] (read-only StreetWatch baseline; must differ from --snapshot)");
         out.println("       [--retrieved-at OFFSET_DATE_TIME] [--label TEXT]");
         out.println("Street: case/accent-insensitive substring of affected street name; repeated values use OR.");
         out.println("Borough: case/accent-insensitive exact name. Input IDs are never normalized.");
         out.println("No network requests. Retrieval time is unknown unless explicitly supplied.");
-        out.println("Exit codes: 0 success; 2 command error; 3 rejected import; 4 snapshot save failure.");
+        out.println("Exit codes: 0 success (including differences); 2 command error; 3 rejected import/invalid baseline; 4 snapshot save failure.");
         out.flush();
     }
 }

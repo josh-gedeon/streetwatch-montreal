@@ -1,8 +1,8 @@
-# StreetWatch Montréal — milestone 1
+# StreetWatch Montréal — milestone 2
 
-A Java command-line application for importing Montréal's announced roadwork CSV pair, validating it, joining all street impacts to permits, and reporting streets of interest. Optional saving establishes or replaces a **baseline**, with no historical comparison.
+A Java command-line application for importing Montréal's announced roadwork CSV pair, validating it, joining all street impacts to permits, and reporting streets of interest. Milestone 2 adds an explicit, local comparison against a saved baseline ZIP. It compares the supplied observations; it does not automatically track live changes or establish events on the street.
 
-**Build verification: compilation, Maven build, JUnit tests and Java CLI execution are NOT RUN in the delivery environment.** A Java 17 runtime was available, but Maven and `javac` were not. One installation attempt failed due to environment permissions; no further installations were attempted. This archive contains source, not a tested executable. Python checks of the supplied data, fixtures, POM XML and archive are recorded in [verification.md](docs/verification.md).
+**Build verification: compilation, Maven build, JUnit tests and Java CLI execution are NOT RUN in the delivery environment.** Maven and `javac` remain unavailable. The earlier milestone-1 installation attempt failed; milestone 2 did not retry installations. This archive contains source, not a tested executable. Checks actually performed are recorded in [verification.md](docs/verification.md).
 
 ## Set up, build and test
 
@@ -40,6 +40,8 @@ java -jar target/streetwatch.jar \
 
 Add `--snapshot snapshots/baseline.zip` to save the entire validated pair, regardless of the report filter. Omit it for a read-only import/report. The command refuses to use an input CSV as the snapshot destination.
 
+Without `--compare`, the original baseline-only behavior is preserved. To compare, supply a previously saved StreetWatch archive with `--compare FILE.zip`. If also saving a candidate, choose a distinct `--snapshot` path; the comparison baseline is always read-only.
+
 ```sh
 java -jar target/streetwatch.jar --help
 ```
@@ -50,12 +52,52 @@ java -jar target/streetwatch.jar --help
 | `--street TEXT` | Required; substring of the **affected street's `name`**, ignoring case/accents. Repeat for OR matching. Intersection names are not searched. |
 | `--borough NAME` | Optional exact borough name after case/accent, whitespace and dash normalization. No borough aliases are inferred. |
 | `--snapshot FILE.zip` | Optional complete baseline save after validation. |
+| `--compare FILE.zip` | Optional read-only StreetWatch baseline-v1 archive; load/validate it and compare the candidate. Must differ from the snapshot destination, including existing file aliases. |
 | `--retrieved-at DATE_TIME` | Optional known retrieval time with offset, e.g. `2026-11-02T14:30:00Z`. User-supplied, never inferred from file modification time or `load_date`. |
 | `--label TEXT` | Describe input provenance; use `SYNTHETIC DEMO` for fixtures. |
 
 No watchlist configuration is persisted in this milestone: repeat `--street` arguments when running the command. Street filtering tolerates accents, case, extra whitespace and common dash variants; it does not equate arbitrary abbreviations, apostrophe variants or nicknames. Matching does not modify source identifiers. Displayed announced intervals use `America/Toronto`; the source `load_date` is displayed separately.
 
-Exit codes: **0** success (including zero matches); **2** invalid command; **3** rejected import; **4** snapshot save failure. Diagnostics go to stderr and the report goes to stdout. CSV record numbers count data records, excluding the header; quoted embedded newlines do not increment the record count. Record zero means a file/header problem.
+Exit codes: **0** success (including changes found or zero matches); **2** invalid command; **3** rejected candidate or invalid/missing/incompatible baseline; **4** snapshot save failure. Diagnostics go to stderr and the report goes to stdout. CSV record numbers count data records, excluding the header; quoted embedded newlines do not increment the record count. Record zero means a file/header problem.
+
+## Compare two local observations
+
+Create a synthetic baseline using the existing save behavior:
+
+```sh
+java -jar target/streetwatch.jar \
+  --permits src/test/resources/synthetic/comparison-baseline-permits.csv \
+  --impacts src/test/resources/synthetic/comparison-baseline-impacts.csv \
+  --street "rue" --label "SYNTHETIC BASELINE" \
+  --snapshot snapshots/comparison-baseline.zip
+```
+
+Then compare a synthetic candidate, optionally saving it separately:
+
+```sh
+java -jar target/streetwatch.jar \
+  --permits src/test/resources/synthetic/comparison-candidate-permits.csv \
+  --impacts src/test/resources/synthetic/comparison-candidate-impacts.csv \
+  --street "rue" --label "SYNTHETIC CANDIDATE" \
+  --compare snapshots/comparison-baseline.zip \
+  --snapshot snapshots/comparison-candidate.zip
+```
+
+Expected counts specified by the tests, **not an executed Java transcript**:
+
+```text
+Matching permits: NEW=1 | REMOVED=1 | CHANGED=1 | UNCHANGED=1
+Matching impact observations: NEW=2 | REMOVED=2 | CHANGED=0 | UNCHANGED=3
+Matching changes found between the supplied baseline and candidate.
+```
+
+The changed permit retains its exact ID and reports borough, announced start/end, status, reason and source load-date differences individually. One Église impact has a different road-impact field: it becomes a removed observation plus a new observation. It is not identified as an updated impact. Reordering equal observations only changes their displayed source references.
+
+The existing street/borough filters are applied independently on both sides. An entry is relevant when it matches on either side, while existence/matching is checked against the complete validated datasets. Thus a permit moving out of the selected borough remains `CHANGED`, rather than being falsely classified as absent. Counts are separate for permits and impact observations; a permit is counted once. Unchanged matching entries are included in counts and detail rows.
+
+Exact impact matching uses the eight raw cell values corresponding to `permitId`, `sourceStreetId`, `streetName`, `fromStreet`, `toStreet`, `roadImpact`, `sidewalkImpact` and `bikePathImpact`. Duplicate observations retain their multiplicity. Existing display/search trimming is unchanged; separate raw values ensure whitespace differences cannot be hidden during comparison. The current impact model has **no additional compared semantic fields**, so impact `CHANGED` is always zero. `sourceRecord` is only a reference, and unmodeled CSV columns remain outside comparison.
+
+Missing, corrupt or incompatible baselines are rejected with exit 3, never interpreted as no changes. Neither a rejected baseline nor a rejected candidate can reach snapshot saving. Snapshot format remains `streetwatch-baseline-v1`, compatible with milestone-1 archives. Full rules, validation limits and conservative choices are documented in [comparison.md](docs/comparison.md).
 
 ## Synthetic input-to-report walkthrough
 
@@ -113,7 +155,7 @@ IDs are opaque case-sensitive strings. No numeric conversion, trimming, case-fol
 
 `SnapshotStore` receives an immutable import result containing the **exact bytes already validated**. It writes a temporary ZIP in the destination directory, then verifies both CSV entries and the metadata against that candidate before an atomic replacement. It does not reread potentially modified input files after validation.
 
-The archive contains `permits.csv`, `impacts.csv` and `metadata.properties`: input label, import time, separately supplied/unknown retrieval time, SHA-256 hashes, counts, source-reference URLs and `historical_changes=not_evaluated`. Original `load_date` values remain in the CSV; they are not renamed or promoted to a retrieval/update timestamp.
+The archive contains `permits.csv`, `impacts.csv` and `metadata.properties`: input label, import time, separately supplied/unknown retrieval time, SHA-256 hashes, counts, source-reference URLs and `historical_changes=not_evaluated`. That last property describes the saved standalone baseline: comparison results are not stored inside it. Original `load_date` values remain in the CSV; they are not renamed or promoted to a retrieval/update timestamp. Comparison results are printed only when explicitly requested with `--compare`.
 
 Validation failure never reaches the save operation. Atomic-move failure has no non-atomic fallback; unsupported filesystems fail the command instead of knowingly replacing the baseline unsafely. Use a local filesystem and one writer at a time. Filesystem-specific atomic replacement has **not been exercised here**. This design does not promise power-loss durability, locking between processes, an archive history, or recovery from a concurrently modified destination. A leftover temporary file after a cleanup error is never considered the baseline.
 
@@ -146,15 +188,21 @@ A successful HTTP response does not establish schema validity or that the two do
 | `CsvImporter.java`, `Diagnostic.java`, `ImportResult.java` | UTF-8/CSV validation, diagnostics, duplicate policy, immutable candidate and join. |
 | `Report.java`, `Main.java` | Filtering, formatting, arguments and exit codes. |
 | `SnapshotStore.java` | Complete-candidate ZIP verification and atomic promotion. |
+| `SnapshotLoader.java` | Read-only archive/metadata validation and reuse of the CSV importer. |
+| `Comparison.java`, `ComparisonReport.java` | Exact permit/observation comparison, filtered counts and source references. |
 | `src/test/java/ca/streetwatch/` | Import, CLI and preservation tests with explicit expected outcomes. |
-| `src/test/resources/synthetic/` | 18 labelled CSV fixtures; includes deliberately malformed/binary-invalid inputs. |
+| `src/test/resources/synthetic/` | 22 labelled CSV fixtures and two synthetic ZIP fixtures; includes deliberately invalid inputs. |
 | `data/observed-2026-11-02/` | Original user-provided pair plus provenance note; not read by JUnit. |
-| `docs/` | Data contract, machine-readable observed profile and verification record. |
+| `docs/` | Data contract, comparison rules, machine-readable observed profile and verification record. |
 
 The importer builds a hash map from exact permit `id` to permit. It then looks up each impact's `id_request` once and appends a joined record. There is no map keyed by street that could overwrite additional impacts. Expected join work is **O(P + I)** for P permit rows and I impact rows, assuming ordinary hash-map behavior. CSV parsing and duplicate hashing additionally scan the input bytes/cell contents. Space is **O(P + I + B)** including retained input bytes B and parsed rows/diagnostics. Filter work grows with the number/length of search terms; sorting M matches costs **O(M log M)** comparisons. No benchmark claims are made.
 
-Unverified across future snapshots: request/permit ID stability, impact identity, street-name consistency, schema/type changes, `load_date` semantics and synchronization of the two resources. The one observed snapshot proves none of these longitudinal properties. No change detection, scheduling, browser interface, maps, predictions, notifications or remote service is included.
+Comparison uses hash lookups for permits and queues of equal impact observations, preserving duplicate counts. Expected matching work is linear in the two sides' rows plus input text, with extra sorting from the existing report filters and sorted relevant permit IDs. Both validated snapshots remain in memory. No runtime or performance benchmark has been executed here.
+
+Implemented: local import, validation, optional baseline saving, explicit baseline ZIP loading, filtered comparison and source-field differences. Unimplemented: automatic/live tracking, downloads inside the application, scheduling, persistent watchlists, browser interface, database, maps, predictions and notifications. The manual download recipe above is unchanged from milestone 1 and remains unverified.
+
+Unverified across future real snapshots: request/permit ID stability, impact identity, street-name consistency, schema/type changes, `load_date` semantics and synchronization of the two resources. The one original observed snapshot proves none of these longitudinal properties; synthetic comparisons do not supply that missing evidence.
 
 ## Attribution
 
-Original data: **Ville de Montréal — Entraves et travaux en cours**, [dataset](https://donnees.montreal.ca/dataset/info-travaux), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Original files included here are unchanged; StreetWatch's reports join, filter and format their content. No City endorsement is implied. Synthetic fixtures are separately labelled and are not observations from Montréal.
+Original data: **Ville de Montréal — Entraves et travaux en cours**, [dataset](https://donnees.montreal.ca/dataset/info-travaux), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Original files included here are unchanged; StreetWatch's reports join, compare, filter and format their content. No City endorsement is implied. Synthetic fixtures are separately labelled and are not observations from Montréal.

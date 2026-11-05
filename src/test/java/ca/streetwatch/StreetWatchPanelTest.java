@@ -41,7 +41,7 @@ class StreetWatchPanelTest {
     @Test
     void initialStateIsReadyWithEmptyInputsAndCopyableReadOnlyOutput() throws Exception {
         StreetWatchPanel panel = onEdt(StreetWatchPanel::new);
-        onEdt(() -> {
+        runOnEdt(() -> {
             assertEquals("Ready", status(panel).getText());
             for (String name : List.of("permits", "impacts", "streets", "borough", "watchlist", "report", "messages")) {
                 assertEquals("", text(panel, name).getText());
@@ -51,7 +51,6 @@ class StreetWatchPanelTest {
             assertFalse(text(panel, "messages").isEditable());
             assertTrue(text(panel, "report").isEnabled());
             assertTrue(text(panel, "report").isFocusable());
-            return null;
         });
     }
 
@@ -99,12 +98,11 @@ class StreetWatchPanelTest {
         assertTrue(readText(panel, "report").contains("matching impacts: 3"));
         assertEquals("Completed", readStatus(panel));
         assertEquals("No validation warnings or errors.", readText(panel, "messages"));
-        onEdt(() -> {
+        runOnEdt(() -> {
             JTextComponent report = text(panel, "report");
             report.selectAll();
             assertEquals(expected.report(), report.getSelectedText());
             assertControlsEnabled(panel, true);
-            return null;
         });
     }
 
@@ -149,10 +147,9 @@ class StreetWatchPanelTest {
         try (var files = Files.list(temporary)) {
             assertEquals(3, files.count());
         }
-        onEdt(() -> {
+        runOnEdt(() -> {
             button(panel, "watchlistRemove").doClick(0);
             assertEquals("", text(panel, "watchlist").getText());
-            return null;
         });
         searchAndWait(panel);
         assertFailed(panel, "at least one street search");
@@ -196,7 +193,7 @@ class StreetWatchPanelTest {
         assertEquals("Completed with warnings", readStatus(panel));
         assertEquals(expected.report(), readText(panel, "report"));
         assertEquals(expected.diagnostics(), readText(panel, "messages"));
-        onEdt(() -> { assertControlsEnabled(panel, true); return null; });
+        runOnEdt(() -> assertControlsEnabled(panel, true));
     }
 
     @ParameterizedTest
@@ -266,7 +263,7 @@ class StreetWatchPanelTest {
         setText(panel, "messages", "old diagnostics");
         CountDownLatch finished = new CountDownLatch(1);
         AtomicBoolean completionOnEdt = new AtomicBoolean();
-        onEdt(() -> {
+        runOnEdt(() -> {
             status(panel).addPropertyChangeListener("text", event -> {
                 if ("Completed".equals(event.getNewValue())) {
                     completionOnEdt.set(SwingUtilities.isEventDispatchThread());
@@ -274,17 +271,15 @@ class StreetWatchPanelTest {
                 }
             });
             button(panel, "search").doClick(0);
-            return null;
         });
         try {
             assertTrue(entered.await(10, TimeUnit.SECONDS));
-            onEdt(() -> {
+            runOnEdt(() -> {
                 assertEquals("Processing", status(panel).getText());
                 assertControlsEnabled(panel, false);
                 assertEquals("", text(panel, "report").getText());
                 assertEquals("", text(panel, "messages").getText());
                 button(panel, "search").doClick(0);
-                return null;
             });
             assertTrue(background.get());
             assertEquals(1, calls.get());
@@ -294,7 +289,7 @@ class StreetWatchPanelTest {
         assertTrue(finished.await(10, TimeUnit.SECONDS));
         assertTrue(completionOnEdt.get());
         assertEquals("new report", readText(panel, "report"));
-        onEdt(() -> { assertControlsEnabled(panel, true); return null; });
+        runOnEdt(() -> assertControlsEnabled(panel, true));
     }
 
     @Test
@@ -311,7 +306,7 @@ class StreetWatchPanelTest {
         assertEquals("Completed", readStatus(panel));
         assertEquals("recovered report", readText(panel, "report"));
         assertFalse(readText(panel, "messages").contains("synthetic failure"));
-        onEdt(() -> { assertControlsEnabled(panel, true); return null; });
+        runOnEdt(() -> assertControlsEnabled(panel, true));
     }
 
     private static StreetWatchPanel panelThatMustNotSearch() throws Exception {
@@ -330,7 +325,7 @@ class StreetWatchPanelTest {
         assertEquals("Failed", readStatus(panel));
         assertEquals("", readText(panel, "report"));
         assertTrue(readText(panel, "messages").contains(diagnostic));
-        onEdt(() -> { assertControlsEnabled(panel, true); return null; });
+        runOnEdt(() -> assertControlsEnabled(panel, true));
     }
 
     private static void searchAndWait(StreetWatchPanel panel) throws Exception {
@@ -338,15 +333,14 @@ class StreetWatchPanelTest {
         PropertyChangeListener listener = event -> {
             if (List.of("Completed", "Completed with warnings", "Failed").contains(event.getNewValue())) finished.countDown();
         };
-        onEdt(() -> {
+        runOnEdt(() -> {
             status(panel).addPropertyChangeListener("text", listener);
             button(panel, "search").doClick(0);
-            return null;
         });
         try {
             assertTrue(finished.await(10, TimeUnit.SECONDS), "Search did not finish");
         } finally {
-            onEdt(() -> { status(panel).removePropertyChangeListener("text", listener); return null; });
+            runOnEdt(() -> status(panel).removePropertyChangeListener("text", listener));
         }
     }
 
@@ -355,7 +349,7 @@ class StreetWatchPanelTest {
     }
 
     private static void setText(StreetWatchPanel panel, String name, String value) throws Exception {
-        onEdt(() -> { text(panel, name).setText(value); return null; });
+        runOnEdt(() -> text(panel, name).setText(value));
     }
 
     private static String readText(StreetWatchPanel panel, String name) throws Exception {
@@ -379,6 +373,14 @@ class StreetWatchPanelTest {
             }
         }
         return null;
+    }
+
+    // Actions run on the EDT but do not need to return a value to the test.
+    private static void runOnEdt(Runnable action) throws Exception {
+        onEdt(() -> {
+            action.run();
+            return null;
+        });
     }
 
     private static <T> T onEdt(Callable<T> action) throws Exception {

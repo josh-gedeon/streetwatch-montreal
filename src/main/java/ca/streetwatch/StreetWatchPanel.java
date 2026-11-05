@@ -36,15 +36,15 @@ public final class StreetWatchPanel extends JPanel {
     }
 
     private final SearchOperation searchOperation;
-    private final JTextField permits = new JTextField(30);
-    private final JTextField impacts = new JTextField(30);
-    private final JTextArea streets = new JTextArea(3, 30);
-    private final JTextField borough = new JTextField(30);
-    private final JTextField watchlist = new JTextField(30);
-    private final JTextArea report = new JTextArea();
-    private final JTextArea messages = new JTextArea(4, 30);
-    private final JButton search = new JButton("Search");
-    private final JLabel status = new JLabel("Ready");
+    private final JTextField permitsPathField = new JTextField(30);
+    private final JTextField impactsPathField = new JTextField(30);
+    private final JTextArea streetSearchArea = new JTextArea(3, 30);
+    private final JTextField boroughField = new JTextField(30);
+    private final JTextField watchlistPathField = new JTextField(30);
+    private final JTextArea reportArea = new JTextArea();
+    private final JTextArea messagesArea = new JTextArea(4, 30);
+    private final JButton searchButton = new JButton("Search");
+    private final JLabel statusLabel = new JLabel("Ready");
     private final List<JComponent> inputControls = new ArrayList<>();
     private boolean processing;
 
@@ -57,6 +57,27 @@ public final class StreetWatchPanel extends JPanel {
         this.searchOperation = Objects.requireNonNull(searchOperation, "searchOperation");
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
+        JPanel top = new JPanel(new BorderLayout(0, 12));
+        top.add(createHeading(), BorderLayout.NORTH);
+        top.add(createSearchForm(), BorderLayout.CENTER);
+        add(top, BorderLayout.NORTH);
+
+        configureOutput(reportArea, "report", "Search report");
+        configureOutput(messagesArea, "messages", "Validation warnings and errors");
+        JSplitPane output = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+                outputPane("Results", reportArea), outputPane("Messages", messagesArea));
+        output.setResizeWeight(0.75);
+        add(output, BorderLayout.CENTER);
+
+        JPanel footer = new JPanel(new BorderLayout(10, 0));
+        statusLabel.setName("status");
+        footer.add(statusLabel, BorderLayout.CENTER);
+        footer.add(searchButton, BorderLayout.EAST);
+        add(footer, BorderLayout.SOUTH);
+        searchButton.addActionListener(event -> startSearch());
+    }
+
+    private JPanel createHeading() {
         JPanel heading = new JPanel();
         heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
         JLabel title = new JLabel("StreetWatch Montréal");
@@ -64,26 +85,29 @@ public final class StreetWatchPanel extends JPanel {
         heading.add(title);
         heading.add(new JLabel("Search supplied Montréal roadwork observations from local CSV files."));
         heading.add(new JLabel("Observations do not necessarily reflect current road conditions."));
+        return heading;
+    }
 
+    private JPanel createSearchForm() {
         JPanel form = new JPanel(new GridBagLayout());
         form.setBorder(BorderFactory.createTitledBorder("Local files and searches"));
-        register(permits, "permits");
-        register(impacts, "impacts");
-        register(streets, "streets");
-        register(borough, "borough");
-        register(watchlist, "watchlist");
-        register(search, "search");
-        addRow(form, 0, "Permits CSV", permits, browseButton(permits, "permitsBrowse", "csv"));
-        addRow(form, 1, "Street impacts CSV", impacts, browseButton(impacts, "impactsBrowse", "csv"));
-        addRow(form, 2, "Street searches", new JScrollPane(streets), new JLabel("One per line (OR)"));
-        addRow(form, 3, "Borough (optional)", borough, new JLabel("Blank = all boroughs"));
+        register(permitsPathField, "permits");
+        register(impactsPathField, "impacts");
+        register(streetSearchArea, "streets");
+        register(boroughField, "borough");
+        register(watchlistPathField, "watchlist");
+        register(searchButton, "search");
+        addRow(form, 0, "Permits CSV", permitsPathField, browseButton(permitsPathField, "permitsBrowse", "csv"));
+        addRow(form, 1, "Street impacts CSV", impactsPathField, browseButton(impactsPathField, "impactsBrowse", "csv"));
+        addRow(form, 2, "Street searches", new JScrollPane(streetSearchArea), new JLabel("One per line (OR)"));
+        addRow(form, 3, "Borough (optional)", boroughField, new JLabel("Blank = all boroughs"));
         JButton clearWatchlist = new JButton("Remove");
         register(clearWatchlist, "watchlistRemove");
-        clearWatchlist.addActionListener(event -> watchlist.setText(""));
+        clearWatchlist.addActionListener(event -> watchlistPathField.setText(""));
         JPanel watchlistButtons = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 0));
-        watchlistButtons.add(browseButton(watchlist, "watchlistBrowse", "txt"));
+        watchlistButtons.add(browseButton(watchlistPathField, "watchlistBrowse", "txt"));
         watchlistButtons.add(clearWatchlist);
-        addRow(form, 4, "Watchlist (optional)", watchlist, watchlistButtons);
+        addRow(form, 4, "Watchlist (optional)", watchlistPathField, watchlistButtons);
         JLabel guidance = new JLabel("Blank street lines are ignored. Street and watchlist searches combine using OR.");
         GridBagConstraints hint = new GridBagConstraints();
         hint.gridy = 5;
@@ -91,28 +115,10 @@ public final class StreetWatchPanel extends JPanel {
         hint.anchor = GridBagConstraints.WEST;
         hint.insets = new Insets(6, 6, 6, 6);
         form.add(guidance, hint);
-        streets.setToolTipText("Each nonblank line is a literal search, including any # characters or quotes.");
-        streets.getAccessibleContext().setAccessibleName("Street searches, one per line");
-        borough.setToolTipText("Optional exact borough name, using existing case and accent normalization.");
-
-        JPanel top = new JPanel(new BorderLayout(0, 12));
-        top.add(heading, BorderLayout.NORTH);
-        top.add(form, BorderLayout.CENTER);
-        add(top, BorderLayout.NORTH);
-
-        configureOutput(report, "report", "Search report");
-        configureOutput(messages, "messages", "Validation warnings and errors");
-        JSplitPane output = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
-                outputPane("Results", report), outputPane("Messages", messages));
-        output.setResizeWeight(0.75);
-        add(output, BorderLayout.CENTER);
-
-        JPanel footer = new JPanel(new BorderLayout(10, 0));
-        status.setName("status");
-        footer.add(status, BorderLayout.CENTER);
-        footer.add(search, BorderLayout.EAST);
-        add(footer, BorderLayout.SOUTH);
-        search.addActionListener(event -> startSearch());
+        streetSearchArea.setToolTipText("Each nonblank line is a literal search, including any # characters or quotes.");
+        streetSearchArea.getAccessibleContext().setAccessibleName("Street searches, one per line");
+        boroughField.setToolTipText("Optional exact borough name, using existing case and accent normalization.");
+        return form;
     }
 
     private void register(JComponent component, String name) {
@@ -172,53 +178,60 @@ public final class StreetWatchPanel extends JPanel {
 
     private void startSearch() {
         if (processing) return;
-        report.setText("");
-        messages.setText("");
+        reportArea.setText("");
+        messagesArea.setText("");
 
         // Read Swing fields here, on the EDT. The worker only receives ordinary Java values.
         final Path permitsPath;
         final Path impactsPath;
         final Optional<Path> watchlistPath;
-        List<String> terms = streets.getText().lines().filter(line -> !line.isBlank()).toList();
-        Optional<String> boroughFilter = borough.getText().isBlank()
-                ? Optional.empty() : Optional.of(borough.getText());
+        List<String> terms = streetSearchArea.getText().lines().filter(line -> !line.isBlank()).toList();
+        Optional<String> boroughFilter = boroughField.getText().isBlank()
+                ? Optional.empty() : Optional.of(boroughField.getText());
+        if (!validateRequiredInputs(terms)) {
+            return;
+        }
         try {
-            if (permits.getText().isBlank() || impacts.getText().isBlank()) {
-                throw new IllegalArgumentException("Select both the permits CSV and the street impacts CSV.");
-            }
-            if (terms.isEmpty() && watchlist.getText().isBlank()) {
-                throw new IllegalArgumentException("Enter at least one street search or select a watchlist.");
-            }
-            permitsPath = Path.of(permits.getText());
-            impactsPath = Path.of(impacts.getText());
-            watchlistPath = watchlist.getText().isBlank() ? Optional.empty() : Optional.of(Path.of(watchlist.getText()));
+            permitsPath = Path.of(permitsPathField.getText());
+            impactsPath = Path.of(impactsPathField.getText());
+            watchlistPath = watchlistPathField.getText().isBlank()
+                    ? Optional.empty() : Optional.of(Path.of(watchlistPathField.getText()));
         } catch (IllegalArgumentException ex) {
             showFailure(ex.getMessage());
             return;
         }
 
+        runSearchInBackground(permitsPath, impactsPath, terms, boroughFilter, watchlistPath);
+    }
+
+    private boolean validateRequiredInputs(List<String> terms) {
+        if (permitsPathField.getText().isBlank() || impactsPathField.getText().isBlank()) {
+            showFailure("Select both the permits CSV and the street impacts CSV.");
+            return false;
+        }
+        if (terms.isEmpty() && watchlistPathField.getText().isBlank()) {
+            showFailure("Enter at least one street search or select a watchlist.");
+            return false;
+        }
+        return true;
+    }
+
+    private void runSearchInBackground(Path permitsPath, Path impactsPath, List<String> terms,
+                                       Optional<String> boroughFilter, Optional<Path> watchlistPath) {
         setProcessing(true);
-        status.setText("Processing");
+        statusLabel.setText("Processing");
         new SwingWorker<GuiSearchRunner.Result, Void>() {
             @Override
             protected GuiSearchRunner.Result doInBackground() {
                 return searchOperation.search(permitsPath, impactsPath, terms, boroughFilter, watchlistPath);
             }
 
+            // Swing calls done() on the EDT, where it is safe to update components.
             @Override
             protected void done() {
                 try {
                     GuiSearchRunner.Result result = get();
-                    report.setText(result.report());
-                    messages.setText(result.diagnostics());
-                    if (result.exitCode() != 0) {
-                        status.setText("Failed");
-                    } else if (!result.diagnostics().isBlank()) {
-                        status.setText("Completed with warnings");
-                    } else {
-                        status.setText("Completed");
-                        messages.setText("No validation warnings or errors.");
-                    }
+                    displayResult(result);
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     showFailure("Search interrupted. Please try again.");
@@ -227,23 +240,38 @@ public final class StreetWatchPanel extends JPanel {
                     showFailure("Unexpected search failure (" + cause.getClass().getSimpleName() + "): "
                             + Objects.toString(cause.getMessage(), "No further details available."));
                 } finally {
-                    report.setCaretPosition(0);
-                    messages.setCaretPosition(0);
+                    reportArea.setCaretPosition(0);
+                    messagesArea.setCaretPosition(0);
                     setProcessing(false);
                 }
             }
         }.execute();
     }
 
+    private void displayResult(GuiSearchRunner.Result result) {
+        reportArea.setText(result.report());
+        messagesArea.setText(result.diagnostics());
+        if (result.exitCode() != 0) {
+            statusLabel.setText("Failed");
+        } else if (!result.diagnostics().isBlank()) {
+            statusLabel.setText("Completed with warnings");
+        } else {
+            statusLabel.setText("Completed");
+            messagesArea.setText("No validation warnings or errors.");
+        }
+    }
+
     private void showFailure(String message) {
-        report.setText("");
-        messages.setText(message);
-        messages.setCaretPosition(0);
-        status.setText("Failed");
+        reportArea.setText("");
+        messagesArea.setText(message);
+        messagesArea.setCaretPosition(0);
+        statusLabel.setText("Failed");
     }
 
     private void setProcessing(boolean busy) {
         processing = busy;
-        inputControls.forEach(control -> control.setEnabled(!busy));
+        for (JComponent control : inputControls) {
+            control.setEnabled(!busy);
+        }
     }
 }

@@ -4,6 +4,10 @@ A Java command-line application for importing Montréal's announced roadwork CSV
 
 It compares supplied observations. It does not automatically track live changes or establish what happened on the street.
 
+## Real-world dataset verification
+
+On November 5, 2026, the existing executable was verified against two real Montréal roadwork dataset observations with zero validation warnings or errors. An independent audit agreed with the application, and all 1,376 shared permit IDs retained the same permit number. The original observation's retrieval time remains unknown, and dataset differences do not establish actual construction events or permanent ID stability. This later external-download investigation supplements the historical verification records below; downloading remains outside the application. See the [technical summary](docs/real-data-verification.md) for dataset counts, comparison results, methodology and limitations.
+
 ## Verification status
 
 ### Milestone 3 local macOS verification — 2026-11-04

@@ -79,8 +79,16 @@ public final class Comparison {
             Permit before = baseline.permits().get(id);
             Permit after = candidate.permits().get(id);
             List<FieldChange> fields = before == null || after == null ? List.of() : changedFields(before, after);
-            Kind kind = before == null ? Kind.NEW : after == null ? Kind.REMOVED
-                    : fields.isEmpty() ? Kind.UNCHANGED : Kind.CHANGED;
+            Kind kind;
+            if (before == null) {
+                kind = Kind.NEW;
+            } else if (after == null) {
+                kind = Kind.REMOVED;
+            } else if (fields.isEmpty()) {
+                kind = Kind.UNCHANGED;
+            } else {
+                kind = Kind.CHANGED;
+            }
             permits.add(new PermitEntry(kind, id, fields,
                     beforeRefs.getOrDefault(id, List.of()), afterRefs.getOrDefault(id, List.of())));
         }

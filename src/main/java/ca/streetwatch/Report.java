@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.text.Normalizer;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -25,15 +26,31 @@ public final class Report {
                 || borough.map(Report::normalize).filter(String::isBlank).isPresent()) {
             throw new IllegalArgumentException("Street and borough filters must not be blank.");
         }
-        return result.joinedImpacts().stream()
-                .filter(e -> searches.stream().anyMatch(s -> normalize(e.impact().streetName()).contains(s)))
-                .filter(e -> borough.isEmpty() || normalize(e.permit().borough()).equals(normalize(borough.get())))
-                .sorted(Comparator.comparing((ImportResult.JoinedImpact e) -> e.impact().streetName())
-                        .thenComparing(e -> e.permit().id())
-                        .thenComparing(e -> e.impact().fromStreet())
-                        .thenComparing(e -> e.impact().toStreet())
-                        .thenComparingLong(e -> e.impact().sourceRecord()))
-                .toList();
+        List<ImportResult.JoinedImpact> matches = new ArrayList<>();
+        for (ImportResult.JoinedImpact entry : result.joinedImpacts()) {
+            String streetName = normalize(entry.impact().streetName());
+            boolean matchesStreet = false;
+            for (String search : searches) {
+                if (streetName.contains(search)) {
+                    matchesStreet = true;
+                    break; // OR matching: one matching term is enough for this observation.
+                }
+            }
+            if (!matchesStreet) {
+                continue;
+            }
+            if (borough.isPresent()
+                    && !normalize(entry.permit().borough()).equals(normalize(borough.get()))) {
+                continue;
+            }
+            matches.add(entry);
+        }
+        matches.sort(Comparator.comparing((ImportResult.JoinedImpact e) -> e.impact().streetName())
+                .thenComparing(e -> e.permit().id())
+                .thenComparing(e -> e.impact().fromStreet())
+                .thenComparing(e -> e.impact().toStreet())
+                .thenComparingLong(e -> e.impact().sourceRecord()));
+        return List.copyOf(matches);
     }
 
     public static void write(ImportResult result, List<String> streets, Optional<String> borough, PrintWriter out) {
